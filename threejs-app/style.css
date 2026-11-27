@@ -1,0 +1,23 @@
+:root { --warm:#ffa657; --cold:#9cc9ff; --bg:rgba(10,20,24,.72); }
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; overflow:hidden; background:#050b0e; font-family:"Segoe UI",Arial,sans-serif; color:#e8f1f2; }
+#c { position:fixed; inset:0; width:100%; height:100%; display:block; }
+#loader { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#050b0e; transition:opacity .8s; }
+#loader.hide { opacity:0; pointer-events:none; }
+.spinner { width:46px; height:46px; border:4px solid #1d3a40; border-top-color:var(--warm); border-radius:50%; animation:spin 1s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+#title { position:fixed; top:18px; left:24px; text-shadow:0 2px 12px #000; pointer-events:none; }
+#title h1 { margin:0; font-size:1.9rem; letter-spacing:.04em; color:#ffd9a8; }
+#title p { margin:2px 0 0; color:var(--cold); font-size:.9rem; }
+#panel { position:fixed; right:18px; top:18px; width:240px; padding:14px 16px; background:var(--bg); backdrop-filter:blur(8px); border:1px solid #2b4a50; border-radius:12px; font-size:.85rem; }
+#panel h2 { margin:0 0 8px; font-size:1rem; } #panel h3 { margin:12px 0 6px; font-size:.85rem; color:var(--cold); }
+.row { display:flex; flex-wrap:wrap; gap:6px; }
+button { background:#183038; color:#e8f1f2; border:1px solid #34606a; border-radius:8px; padding:6px 10px; cursor:pointer; font-size:.8rem; }
+button:hover { background:#24505a; } button.on { border-color:var(--warm); }
+label { display:block; margin-top:10px; } label.check { display:flex; gap:6px; align-items:center; }
+input[type=range] { width:100%; }
+small { display:block; margin-top:10px; color:#8fa8ad; } #fps { margin-top:8px; color:#6f8a90; font-size:.75rem; }
+#tooltip { position:fixed; pointer-events:none; padding:4px 10px; background:#000b; border:1px solid var(--warm); border-radius:6px; font-size:.8rem; display:none; z-index:10; }
+#info { position:fixed; left:24px; bottom:24px; max-width:340px; padding:14px 16px; background:var(--bg); border:1px solid var(--warm); border-radius:12px; display:none; }
+#info h3 { margin:0 0 6px; color:#ffd9a8; } #info p { margin:0 0 10px; font-size:.88rem; line-height:1.4; }
+@media (max-width:640px) { #panel { width:190px; right:8px; top:auto; bottom:8px; } #title h1 { font-size:1.3rem; } }

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Selva Encantada – La Antorcha de la Cascada</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="loader"><div class="spinner"></div><p id="loader-text">Cargando selva…</p></div>
+  <canvas id="c"></canvas>
+
+  <header id="title">
+    <h1>Selva Encantada</h1>
+    <p>La Antorcha de la Cascada · Sistemas Gráficos 2026</p>
+  </header>
+
+  <aside id="panel">
+    <h2>Controles</h2>
+    <div class="row">
+      <button id="btn-torch" class="on">🔥 Antorcha (T)</button>
+      <button id="btn-water" class="on">💧 Cascada (W)</button>
+    </div>
+    <h3>Cámara</h3>
+    <div class="row">
+      <button data-view="general">1 · General</button>
+      <button data-view="torch">2 · Antorcha</button>
+      <button data-view="fall">3 · Cascada</button>
+      <button data-view="aerial">4 · Aérea</button>
+    </div>
+    <label>Niebla <input id="fog" type="range" min="0" max="0.06" step="0.002" value="0.022" /></label>
+    <label>Brillo (bloom) <input id="bloom" type="range" min="0" max="1.5" step="0.05" value="0.55" /></label>
+    <label class="check"><input id="auto" type="checkbox" /> Rotación automática</label>
+    <small>Clic sobre la antorcha, el pilar o la cascada para interactuar.</small>
+    <div id="fps">– fps</div>
+  </aside>
+
+  <div id="tooltip"></div>
+  <div id="info"><h3 id="info-title"></h3><p id="info-text"></p><button id="info-close">Cerrar</button></div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

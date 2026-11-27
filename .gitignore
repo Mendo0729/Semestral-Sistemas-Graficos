@@ -1,0 +1,12 @@
+﻿node_modules/
+dist/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+*.blend1
+*.blend2
+.vscode/
+.DS_Store
+Thumbs.db
