@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Selva Encantada – La Antorcha de la Cascada</title>
   <link rel="stylesheet" href="style.css" />
+  <style>
+    body.cinema-ui #panel, body.cinema-ui #title, body.cinema-ui #info, body.cinema-ui #tooltip { display: none !important; }
+    body.cinema-ui #c { cursor: none !important; }
+    #panel { max-height: calc(100dvh - 36px); overflow-y: auto; }
+  </style>
   <script type="importmap">
   {
     "imports": {
@@ -36,6 +41,13 @@
       <button data-view="fall">3 · Cascada</button>
       <button data-view="aerial">4 · Aérea</button>
     </div>
+    <h3>Explorador</h3>
+    <div class="row">
+      <button id="btn-walk" class="on" aria-pressed="true" disabled>Pausar marcha (P)</button>
+      <button id="btn-follow" aria-pressed="false" disabled>Seguir cámara (C)</button>
+      <button id="btn-cinema" aria-pressed="false">Ocultar interfaz (H)</button>
+    </div>
+    <small>Presiona H otra vez para recuperar la interfaz. Usa 1–4 para salir de la cámara de seguimiento.</small>
     <label>Niebla <input id="fog" type="range" min="0" max="0.06" step="0.002" value="0.022" /></label>
     <label>Brillo (bloom) <input id="bloom" type="range" min="0" max="1.5" step="0.05" value="0.55" /></label>
     <label class="check"><input id="auto" type="checkbox" /> Rotación automática</label>
