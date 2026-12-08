@@ -19,6 +19,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createExplorer, isNearExplorerPath } from './explorador.js';
 
 /* ───────────── 1. CONFIGURACIÓN ───────────── */
 const CONFIG = {
@@ -149,20 +150,32 @@ const world = new THREE.Group();  // todo el contenido del mundo
 scene.add(world);
 let torchAnchor = new THREE.Vector3(CONFIG.pillar.x, 2.9, CONFIG.pillar.z);
 let waterfallMesh = null;
+let explorer = null;
+let walking = true;
+let followExplorer = false;
+let sceneReady = false;
+const cinemaPosition = new THREE.Vector3();
+const cinemaTarget = new THREE.Vector3();
 
 function tag(obj, type) { obj.traverse((o) => { if (o.isMesh) { o.userData.type = type; interactive.push(o); } }); }
 
 function wireGLB(gltf) {
   const root = gltf.scene;
+  world.add(root);
+  root.updateMatrixWorld(true);
+  const leafPosition = new THREE.Vector3();
   root.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
     const n = (o.name || '').toLowerCase();
     if (n.startsWith('torch_anchor')) o.getWorldPosition(torchAnchor);
     if (n.startsWith('pillar')) tag(o, 'pillar');
     if (n.startsWith('torch') && !n.includes('anchor')) tag(o, 'torch');
-    if (n.startsWith('waterfall')) { waterfallMesh = o; o.material = waterfallMaterial; tag(o, 'waterfall'); }
+    if (n.startsWith('waterfall') && o.isMesh) { waterfallMesh = o; o.material = waterfallMaterial; tag(o, 'waterfall'); }
+    if (n.startsWith('leaf') && o.isMesh) {
+      o.getWorldPosition(leafPosition);
+      if (leafPosition.y < 2 && isNearExplorerPath(leafPosition.x, leafPosition.z)) o.visible = false;
+    }
   });
-  world.add(root);
   if (!waterfallMesh) buildWaterfall();
 }
 
@@ -320,6 +333,7 @@ function buildFoliage(count = 520) {
     if (Math.hypot(x - CONFIG.pillar.x, z - CONFIG.pillar.z) < 1.8 && y < 3) continue;
     if (y < 1 && Math.hypot(x / 5.4, (z + 2) / 7) < 1) continue;
     if (y < 1 && Math.abs(x) < 2.2 && z > 3 && z < 9) continue; // despeja la vista central
+    if (y < 2 && isNearExplorerPath(x,z)) continue; // corredor del explorador
     e.set(rand(-.9, .2), rand(0, 6.28), rand(-.5, .5)); q.setFromEuler(e);
     m.compose(pv.set(x, y, z), q, s.setScalar(sc)); mesh.setMatrixAt(i, m);
     mesh.setColorAt(i, col.setHSL(rand(.25, .36), rand(.4, .6), rand(.25, .5)));
@@ -360,10 +374,12 @@ const pointer = new THREE.Vector2();
 let hovered = null;
 
 function setTorch(on) {
+  if (!sceneReady) return;
   torch.on = on; torch.light.visible = on; torch.flames.forEach((f) => (f.visible = on)); torch.embers.pts.visible = on;
   $('btn-torch').classList.toggle('on', on);
 }
 function setWater(on) {
+  if (!sceneReady) return;
   state.waterOn = on; waterfallMaterial.uniforms.uSpeed.value = on ? 1 : 0.12; spray.pts.visible = on;
   $('btn-water').classList.toggle('on', on);
 }
@@ -405,15 +421,44 @@ const VIEWS = {
   aerial: { pos: [0, 17, 16], tgt: [0, 2, -2] },
 };
 let tween = null;
+function setWalking(on) {
+  if (!sceneReady) return;
+  walking = on;
+  $('btn-walk').classList.toggle('on', on);
+  $('btn-walk').setAttribute('aria-pressed', String(on));
+  $('btn-walk').textContent = on ? 'Pausar marcha (P)' : 'Continuar marcha (P)';
+}
+function setFollow(on) {
+  if (!sceneReady) return;
+  followExplorer = on;
+  tween = null;
+  controls.enabled = !on;
+  $('btn-follow').classList.toggle('on', on);
+  $('btn-follow').setAttribute('aria-pressed', String(on));
+}
+function toggleCinemaUI() {
+  const hidden = document.body.classList.toggle('cinema-ui');
+  $('btn-cinema').setAttribute('aria-pressed', String(hidden));
+  $('tooltip').style.display = 'none';
+}
+$('btn-walk').onclick = () => setWalking(!walking);
+$('btn-follow').onclick = () => setFollow(!followExplorer);
+$('btn-cinema').onclick = toggleCinemaUI;
 function goView(name) {
-  const v = VIEWS[name]; if (!v) return;
+  const v = VIEWS[name]; if (!sceneReady || !v) return;
+  setFollow(false);
   tween = { t: 0, fromP: camera.position.clone(), fromT: controls.target.clone(), toP: new THREE.Vector3(...v.pos), toT: new THREE.Vector3(...v.tgt) };
 }
 document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => goView(b.dataset.view)));
 addEventListener('keydown', (e) => {
+  if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target?.matches?.('input, textarea, select, [contenteditable=true]')) return;
   const k = e.key.toLowerCase();
-  if (k === 't') setTorch(!torch.on); else if (k === 'w') setWater(!state.waterOn);
-  else if ('1234'.includes(k) && k) goView(['general', 'torch', 'fall', 'aerial'][+k - 1]);
+  if (k === 'h') { toggleCinemaUI(); return; }
+  if (!sceneReady) return;
+  if (k === 'p') setWalking(!walking);
+  else if (k === 'c') setFollow(!followExplorer);
+  else if (k === 't') setTorch(!torch.on); else if (k === 'w') setWater(!state.waterOn);
+  else if (/^[1-4]$/.test(k)) goView(['general', 'torch', 'fall', 'aerial'][+k - 1]);
 });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -453,6 +498,19 @@ function animate() {
   mist.geo.attributes.position.needsUpdate = true;
   if (water?.material.map) water.material.map.offset.y -= dt * 0.01;
 
+  if (explorer) explorer.update(dt, walking);
+
+  /* Cámara de grabación: acompaña al explorador y mantiene la selva al fondo. */
+  if (followExplorer && explorer) {
+    const p = explorer.root.position;
+    cinemaPosition.set(p.x * .65 + 2.2, 4.4, p.z + 6.7);
+    cinemaTarget.set(p.x * .75, 2.6, p.z - 3.1);
+    const alpha = 1 - Math.exp(-dt * 2.5);
+    camera.position.lerp(cinemaPosition, alpha);
+    controls.target.lerp(cinemaTarget, alpha);
+    camera.lookAt(controls.target);
+  }
+
   /* Transición de cámara */
   if (tween) {
     tween.t = Math.min(tween.t + dt / 1.4, 1);
@@ -460,7 +518,7 @@ function animate() {
     camera.position.lerpVectors(tween.fromP, tween.toP, k); controls.target.lerpVectors(tween.fromT, tween.toT, k);
     if (tween.t >= 1) tween = null;
   }
-  controls.update();
+  if (!followExplorer) controls.update();
   composer.render();
 
   frames++; fpsT += dt;
@@ -471,7 +529,15 @@ function animate() {
 /* ───────────── ARRANQUE ───────────── */
 function start() {
   if (!waterfallMesh) buildWaterfall();
-  buildFoliage(); buildTorch();
+  let importedLeaves = false;
+  world.traverse(o => { if (o.isMesh && /^leaf/i.test(o.name)) importedLeaves = true; });
+  if (!importedLeaves) buildFoliage();
+  buildTorch();
+  explorer = createExplorer();
+  world.add(explorer.root);
+  sceneReady = true;
+  $('btn-walk').disabled = false;
+  $('btn-follow').disabled = false;
   $('loader').classList.add('hide');
   animate();
 }
