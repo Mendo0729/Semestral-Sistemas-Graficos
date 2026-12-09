@@ -22,7 +22,8 @@ rand = random.uniform
 
 OUT_DIR = bpy.path.abspath("//") or os.path.expanduser("~")
 APP_ASSETS = os.path.join(OUT_DIR, "threejs-app", "assets")
-GLB_PATH = os.path.join(APP_ASSETS if os.path.isdir(APP_ASSETS) else OUT_DIR, "jungle.glb")
+os.makedirs(APP_ASSETS, exist_ok=True)
+GLB_PATH = os.path.join(APP_ASSETS, "jungle.glb")
 BLEND_PATH = os.path.join(OUT_DIR, "proyecto_final.blend")
 
 # ───────────────────────── Utilidades ─────────────────────────
@@ -303,9 +304,11 @@ print("Follaje…")
 me = bpy.data.meshes.new("LeafMesh")
 bm = bmesh.new()
 vs = [bm.verts.new(p) for p in [(-.5, 0, 0), (.5, 0, 0), (.5, 0, 1), (-.5, 0, 1)]]
-bm.faces.new(vs)
+face = bm.faces.new(vs)
 uvl = bm.loops.layers.uv.new("UVMap")
-for loop, uv in zip(bm.faces[0].loops, [(0, 0), (1, 0), (1, 1), (0, 1)]): loop[uvl].uv = uv
+# Usar la cara recién creada evita acceder a una tabla de índices BMesh desactualizada.
+for loop, uv in zip(face.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
+    loop[uvl].uv = uv
 bm.to_mesh(me); bm.free(); me.materials.append(M_LEAF)
 
 placed = 0
