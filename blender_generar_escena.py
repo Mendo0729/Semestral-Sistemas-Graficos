@@ -1,18 +1,4 @@
-"""
-Selva Encantada – La Antorcha de la Cascada
-Genera TODA la escena en Blender (3.6 LTS o superior, también 4.x) y exporta assets/jungle.glb.
 
-CÓMO USARLO
-1. Abre Blender -> pestaña "Scripting" -> New -> pega este archivo (o File > Open) -> Run Script (Alt+P).
-2. Guarda antes tu .blend (File > Save As) para que los archivos salgan junto a él;
-   si no, saldrán en tu carpeta de usuario.
-3. Salidas: proyecto_final.blend y jungle.glb. Si guardaste el .blend en la carpeta del paquete,
-   el GLB se escribe directo en threejs-app/assets/ y la app lo usa sola.
-
-Convención de ejes: Blender es Z-arriba. La cámara de la app mira desde -Y hacia +Y,
-la cascada y el acantilado están en +Y, el pilar en el frente (-Y).
-Nombres que lee la app Three.js: Pillar, Torch_*, Torch_Anchor (Empty), Waterfall.
-"""
 # GUIA: BPY automatiza Blender; BMesh manipula mallas; NumPy calcula los patrones de textura.
 import bpy, bmesh, math, os, random
 import numpy as np
