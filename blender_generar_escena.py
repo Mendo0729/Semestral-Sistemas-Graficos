@@ -13,6 +13,7 @@ Convención de ejes: Blender es Z-arriba. La cámara de la app mira desde -Y hac
 la cascada y el acantilado están en +Y, el pilar en el frente (-Y).
 Nombres que lee la app Three.js: Pillar, Torch_*, Torch_Anchor (Empty), Waterfall.
 """
+# GUIA: BPY automatiza Blender; BMesh manipula mallas; NumPy calcula los patrones de textura.
 import bpy, bmesh, math, os, random
 import numpy as np
 from mathutils import Vector
@@ -27,6 +28,7 @@ GLB_PATH = os.path.join(APP_ASSETS, "jungle.glb")
 BLEND_PATH = os.path.join(OUT_DIR, "proyecto_final.blend")
 
 # ───────────────────────── Utilidades ─────────────────────────
+# GUIA: ATENCIÓN: elimina los objetos de la escena actual para construir el entorno desde cero.
 def clean_scene():
     if bpy.context.object and bpy.context.object.mode != 'OBJECT':
         bpy.ops.object.mode_set(mode='OBJECT')
@@ -70,6 +72,7 @@ def add_modifier_and_apply(obj, mtype, **props):
         setattr(m, k, v)
     bpy.ops.object.modifier_apply(modifier=m.name)
 
+# GUIA: COORDENADAS UV: distribuye una imagen 2D sobre la superficie de una malla 3D.
 def smart_uv(obj, margin=0.02):
     select_only([obj])
     bpy.ops.object.mode_set(mode='EDIT')
@@ -81,6 +84,7 @@ def shade_smooth(obj):
     for p in obj.data.polygons:
         p.use_smooth = True
 
+# GUIA: PRIMITIVAS: cubos para las rocas y bloques del pilar; sus transformaciones definen tamaño, posición y orientación.
 def cube(name, size, loc, rot=(0, 0, 0)):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
     o = bpy.context.active_object
@@ -88,6 +92,7 @@ def cube(name, size, loc, rot=(0, 0, 0)):
     apply_transforms(o)
     return o
 
+# GUIA: PRIMITIVAS: cilindros de pocos segmentos para troncos y piezas de la antorcha.
 def cylinder(name, r1, r2, depth, loc, rot=(0, 0, 0), verts=10):
     bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r1, radius2=r2, depth=depth, location=loc, rotation=rot)
     o = bpy.context.active_object; o.name = name
@@ -95,35 +100,44 @@ def cylinder(name, r1, r2, depth, loc, rot=(0, 0, 0), verts=10):
 
 # ───────────────────── Texturas procedurales (imágenes) ─────────────────────
 # El exportador glTF solo exporta imágenes (no nodos procedurales), por eso se "hornean" con numpy.
+# GUIA: RUIDO FRACTAL (fBm): combina capas de ruido aleatorio interpolado, cada vez más detalladas y de menor intensidad.
 def fbm(size, octaves=5, seed=0):
+    # GUIA: La semilla permite reproducir los mismos patrones en cada ejecución.
     rng = np.random.default_rng(seed)
     out = np.zeros((size, size)); amp, tot = 1.0, 0.0
     for o in range(octaves):
+        # GUIA: Cada octava duplica la resolución de la cuadrícula aleatoria.
         n = 2 ** (o + 2)
         base = rng.random((n, n))
         xs = np.linspace(0, n - 1, size); x0 = np.floor(xs).astype(int); x1 = np.minimum(x0 + 1, n - 1); t = xs - x0
+        # GUIA: Interpolación lineal en ambos ejes para ampliar el patrón a la resolución final.
         rows = base[x0] * (1 - t)[:, None] + base[x1] * t[:, None]
         cols = rows[:, x0] * (1 - t)[None, :] + rows[:, x1] * t[None, :]
+        # GUIA: Suma ponderada de capas; la amplitud se reduce a la mitad en cada octava.
         out += cols * amp; tot += amp; amp *= 0.5
     return out / tot
 
+# GUIA: NORMAL MAP: calcula diferencias de altura entre píxeles vecinos para simular relieve sin agregar polígonos.
 def normal_from_height(h, strength=4.0):
     dx = np.roll(h, -1, 1) - np.roll(h, 1, 1); dy = np.roll(h, -1, 0) - np.roll(h, 1, 0)
     nx, ny, nz = -dx * strength, -dy * strength, np.ones_like(h)
     l = np.sqrt(nx ** 2 + ny ** 2 + nz ** 2)
     return np.stack([nx / l * .5 + .5, ny / l * .5 + .5, nz / l * .5 + .5, np.ones_like(h)], -1)
 
+# GUIA: IMAGEN EN BLENDER: transforma una matriz RGBA de NumPy en una textura; sRGB para color y Non-Color para normales.
 def make_image(name, rgba, srgb=True):
     size = rgba.shape[0]
     img = bpy.data.images.new(name, size, size, alpha=True)
     img.pixels.foreach_set(rgba.astype(np.float32).ravel())
     img.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'
+    # GUIA: Empaqueta los píxeles dentro del archivo .blend para evitar dependencias externas.
     img.pack()
     return img
 
 def rgba(rgb):
     return np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,))], -1)
 
+# GUIA: ROCAS Y MUSGO: ruido fractal, máscara verde y mapa normal; resolución de 1024 x 1024.
 def tex_rock(size=1024):
     f1, f2, f3 = fbm(size, 6, 1), fbm(size, 4, 2), fbm(size, 7, 5)
     rock = np.stack([.17 + .22 * f1, .21 + .22 * f1, .22 + .22 * f1], -1)
@@ -133,17 +147,20 @@ def tex_rock(size=1024):
     normal = make_image("rock_normal", normal_from_height(f3 * .7 + f1 * .3, 6), srgb=False)
     return albedo, normal
 
+# GUIA: TERRENO: mezcla dos patrones de ruido para los colores del suelo y genera su mapa normal (512 x 512).
 def tex_ground(size=512):
     f1, f2 = fbm(size, 6, 11), fbm(size, 3, 12)
     col = np.stack([.08 + .12 * f1 + .05 * f2, .18 + .22 * f1, .07 + .06 * f1], -1)
     return make_image("ground_albedo", rgba(col)), make_image("ground_normal", normal_from_height(f1, 3), srgb=False)
 
+# GUIA: CORTEZA: mezcla ruido con franjas alargadas para representar fibras de madera (512 x 512).
 def tex_bark(size=512):
     f = fbm(size, 5, 21); streak = np.tile(fbm(size, 5, 22)[0:1, :], (size, 1))
     h = .5 * f + .5 * streak
     col = np.stack([.16 + .20 * h, .10 + .12 * h, .06 + .07 * h], -1)
     return make_image("bark_albedo", rgba(col)), make_image("bark_normal", normal_from_height(h, 5), srgb=False)
 
+# GUIA: HOJAS: seno y coordenadas 2D definen la silueta; el canal alfa oculta las zonas externas (512 x 512).
 def tex_leaf(size=512):
     v, u = np.mgrid[0:size, 0:size] / (size - 1)
     du = np.abs(u - .5)
@@ -163,6 +180,7 @@ def set_in(node, names, value):
             node.inputs[n].default_value = value
             return
 
+# GUIA: MATERIAL PBR: conecta textura de color, normal y coordenadas UV al Principled BSDF; define rugosidad y alfa.
 def pbr_material(name, albedo, normal=None, roughness=.9, uv_scale=1.0, clip=False):
     mat = bpy.data.materials.new(name); mat.use_nodes = True
     nt = mat.node_tree; bsdf = nt.nodes["Principled BSDF"]
@@ -171,7 +189,9 @@ def pbr_material(name, albedo, normal=None, roughness=.9, uv_scale=1.0, clip=Fal
     nt.links.new(coord.outputs["UV"], mapping.inputs["Vector"])
     t = nt.nodes.new("ShaderNodeTexImage"); t.image = albedo; t.extension = 'REPEAT'
     nt.links.new(mapping.outputs["Vector"], t.inputs["Vector"])
+    # GUIA: ALBEDO: la imagen determina el color base de la superficie.
     nt.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
+    # GUIA: RELIEVE: el mapa normal cambia la respuesta a la luz, no la geometría.
     if normal:
         tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = normal; tn.extension = 'REPEAT'
         nt.links.new(mapping.outputs["Vector"], tn.inputs["Vector"])
@@ -179,6 +199,7 @@ def pbr_material(name, albedo, normal=None, roughness=.9, uv_scale=1.0, clip=Fal
         nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
         nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
     bsdf.inputs["Roughness"].default_value = roughness
+    # GUIA: TRANSPARENCIA: permite recortar la silueta de las hojas usando el canal alfa.
     if clip:
         nt.links.new(t.outputs["Alpha"], bsdf.inputs["Alpha"])
         try: mat.blend_method = 'CLIP'
@@ -203,6 +224,7 @@ def flat_material(name, color, roughness=.5, alpha=1.0, emission=None, emission_
         set_in(b, ("Emission Strength",), emission_strength)
     return mat
 
+# GUIA: ASIGNACIÓN: vincula el material al objeto 3D.
 def assign(obj, mat):
     obj.data.materials.clear(); obj.data.materials.append(mat)
 
@@ -211,8 +233,10 @@ clean_scene()
 C_ENV, C_PROPS, C_VEG, C_LIGHT = collection("Entorno"), collection("Props"), collection("Vegetacion"), collection("Luces")
 
 print("Generando texturas…")
+# GUIA: GENERACIÓN: crea las cuatro familias de texturas originales antes de construir los materiales.
 rock_a, rock_n = tex_rock(); ground_a, ground_n = tex_ground(); bark_a, bark_n = tex_bark(); leaf_a = tex_leaf()
 M_ROCK = pbr_material("M_Roca_Musgo", rock_a, rock_n, .92)
+# GUIA: Repetición UV del terreno: escala 14 para reducir el estiramiento de la textura.
 M_GROUND = pbr_material("M_Terreno", ground_a, ground_n, 1.0, uv_scale=14)
 M_BARK = pbr_material("M_Madera", bark_a, bark_n, .88)
 M_LEAF = pbr_material("M_Hoja", leaf_a, None, .8, clip=True)
@@ -222,6 +246,7 @@ M_METAL = flat_material("M_Metal_Antorcha", (.12, .10, .09), roughness=.6, metal
 M_WOOD_T = flat_material("M_Mango", (.23, .16, .10), roughness=.9)
 M_RUNE = flat_material("M_Runas", (.05, .05, .05), roughness=.8, emission=(1.0, .55, .2), emission_strength=.8)
 
+# GUIA: MODELADO: terreno con depresión y poza de agua; el agua tiene material transparente.
 # --- Terreno con poza ---
 print("Terreno y poza…")
 bpy.ops.mesh.primitive_grid_add(x_subdivisions=90, y_subdivisions=90, size=70)
@@ -262,6 +287,7 @@ for i in range(9):
     apply_transforms(r); rocks.append(r)
 pool_rocks = join(rocks, "PoolRocks"); smart_uv(pool_rocks); assign(pool_rocks, M_ROCK); move_to(pool_rocks, C_ENV)
 
+# GUIA: CASCADA: Blender crea el plano y su material base; Three.js añade el shader de movimiento después de importar.
 # --- Cascada ---
 print("Cascada…")
 bpy.ops.mesh.primitive_plane_add(size=1, location=(-1.2, 7.2, 6.3), rotation=(math.pi / 2, 0, 0))
@@ -299,6 +325,7 @@ for (x, y, tilt) in [(-9, -1, .15), (-6.5, 4, -.06), (8.5, -2, -.12), (11, 3, .1
 for t in trunks: apply_transforms(t)
 trunks_obj = join(trunks, "Trunks"); shade_smooth(trunks_obj); smart_uv(trunks_obj); assign(trunks_obj, M_BARK); move_to(trunks_obj, C_VEG)
 
+# GUIA: VEGETACIÓN: una malla de hoja con UV y textura alfa se reutiliza para construir el follaje.
 # --- Follaje distribuido (hojas con alfa, instancias de una sola malla) ---
 print("Follaje…")
 me = bpy.data.meshes.new("LeafMesh")
@@ -327,6 +354,7 @@ while placed < 450:
 
 # ───────────────────────── Iluminación (Blackbody) ─────────────────────────
 print("Luces…")
+# GUIA: ILUMINACIÓN: configura temperatura de color mediante Blackbody o un color aproximado si no está disponible.
 def blackbody_light(name, ltype, kelvin, energy, rgb_fallback, loc, **kw):
     ld = bpy.data.lights.new(name, ltype); ld.energy = energy; ld.color = rgb_fallback
     for k, v in kw.items(): setattr(ld, k, v)
@@ -370,6 +398,7 @@ try: bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
 except Exception as e: print("No se pudo guardar el .blend:", e)
 
 print("Exportando GLB…")
+# GUIA: EXPORTACIÓN: guarda geometrías y materiales compatibles en GLB; las cámaras y luces se recrean en Three.js. Intenta compresión Draco.
 common = dict(filepath=GLB_PATH, export_format='GLB', export_apply=True, export_yup=True, export_lights=False, export_cameras=False)
 try:
     bpy.ops.export_scene.gltf(**common, export_draco_mesh_compression_enable=True)
